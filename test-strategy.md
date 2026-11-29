@@ -101,29 +101,29 @@ Some feature pairs may not be used to create test cases. Below exhaustive list o
 
 If features in the feature pair are compatible, test case generator produces a test case. Test case consists of:
 
-- TLC model: TLA+ specification and configuration
-- Apalache model: TLA+ specification and configuration
+- TLC-compatible model (executed by TLC with `--target tlc` or by Manyan with `--target manyan`): TLA+ specification and configuration
+- Apalache model (or reduced TLC-compatible model for reducible features): TLA+ specification and configuration
 
-Apalache model checker is new symbolic model checker for TLA+. It is used to independently verify TLC results (see test case results interpretation)
+Apalache model checker is a symbolic model checker for TLA+. It is used to independently verify TLC and Manyan results (see test case results interpretation).
 
 ## Command options
 
-TLC is expected to run on multiple cores. It has command line option `-worker` to control this behavior.
+The model checker under test (TLC or Manyan) is expected to run on multiple cores. Both support the command line option `-workers` to control this behavior.
 For every identified test case, there are created three:
 
-* With `-worker 1` - base (original) variant
-* With `-worker 2`
-* With `-worker auto`
+* With `-workers 1` - base (original) variant
+* With `-workers 2`
+* With `-workers auto`
 
-These additional test cases must yield the exactly same results as original TLC model with `worker 1`.
+These additional test cases must yield the exact same results as the base model with `-workers 1`.
 
 ## Test case results
 
 Running test case consists of following steps:
 
-- Run TLC model: TBD
-- Run Apalache model: TBD
-- Compare results: TBD
+- Run model under test (TLC or Manyan)
+- Run reference model (Apalache or reduced model)
+- Compare results
 
 There are four kinds of result:
 

@@ -150,8 +150,14 @@ def main():
                         action='store_true', dest='html', default=False,
                         help="Create HTML report")
 
+    parser.add_argument("--target", dest="target",
+                        choices=VALID_TARGETS, default=TARGET_TLC,
+                        help="Model checker target to validate (default: tlc)")
     parser.add_argument("--tlc-jar", dest="tlc_jar",
                         help="TLC jar file", metavar="FILE")
+    parser.add_argument("--manyan-bin", dest="manyan_bin",
+                        help="Manyan executable file (defaults to pinned version in tools/manyan/)",
+                        metavar="FILE")
     parser.add_argument("--apalache-jar", dest="apalache_jar",
                         help="Apalache jar file", metavar="FILE")
     parser.add_argument("--jacoco-jar", dest="jacoco_jar",
@@ -207,13 +213,19 @@ def main():
 
     explanation_db = ExplanationDB(args.explanation_db)
 
+    if args.coverage and args.target != TARGET_TLC:
+        logging.error("--coverage is only supported with --target tlc (JaCoCo)")
+        exit(1)
+
     if args.execute or args.coverage:
-        # Prepare execution environment for TLC, Apalache, and JaCoCo.
+        # Prepare execution environment for TLC/Manyan, Apalache, and JaCoCo.
         # We do it here to report any issues early.
         prepare_execution_environment(
             tlc_jar_override = args.tlc_jar,
             apalache_jar_override = args.apalache_jar,
-            jacoco_jar_override = args.jacoco_jar)
+            jacoco_jar_override = args.jacoco_jar,
+            target = args.target,
+            manyan_bin_override = args.manyan_bin)
 
     if args.spec:
         # `--reduced-workers` only affects the specification stage.

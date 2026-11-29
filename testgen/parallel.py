@@ -49,8 +49,6 @@ async def run_process(program, *args, env = None, max_concurrent_tasks=1):
 async def run_process_anomalous(anomalous, program, *args, env = None, max_concurrent_tasks=1):
     assert platform.system() != "Windows", "Not supported on Windows"
 
-    cmd = prepare_command(program, *args, max_concurrent_tasks=max_concurrent_tasks)
-
     if anomalous['tag'] == AnomalousCondition.OutOfMemory.value:
         memory = anomalous['memory']
         limit = f"-Sv {memory} -Hv {memory}"
@@ -61,9 +59,12 @@ async def run_process_anomalous(anomalous, program, *args, env = None, max_concu
     else:
         assert False, f'Unsupported anomalous condition {anomalous["tag"]}'
 
-    wrapped_cmd = f"ulimit {limit}; {' '.join(cmd)}"
+    inner_cmd = collect_args([program, *args])
+    wrapped_cmd = f"ulimit {limit}; {inner_cmd}"
+    # Apply ulimit inside the bwrap sandbox (when used) so bwrap itself is not starved of handles/memory.
+    cmd = prepare_command('/bin/bash', '-c', wrapped_cmd, max_concurrent_tasks=max_concurrent_tasks)
     process = await asyncio.create_subprocess_exec(
-        '/bin/bash', '-c', wrapped_cmd,
+        *cmd,
         stdout = asyncio.subprocess.PIPE,
         stderr = asyncio.subprocess.STDOUT,
         env = env)

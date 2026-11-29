@@ -45,5 +45,5 @@ Test cases are created for every pairwise combination of `SYMMETRY` and
 
 Reference configuration uses the same TLA+ specification and the same CFG file without `SYMMETRY`.
 
-All test cases are of TestCaseType_RefTlc type: results from created model with `SYMMETRY` must be the same as results for the
-reference model (without `SYMMETRY`)
+All test cases are of TestCaseType_RefTlc type: results from the model with `SYMMETRY` must be the same as results for the
+reference model (without `SYMMETRY`), whether executed with `--target tlc` or `--target manyan`.

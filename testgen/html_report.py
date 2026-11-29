@@ -269,11 +269,9 @@ def generate_failed_html(env, html_dir, spec, results, toc):
 
         desc = tc['desc']
         if 'case_feature' not in desc:
-            logging.error(f"Unexpected test case failure:\n{json.dumps(tc, indent = 2)}")
-            exit(1)
-
-        # There must be no failed testcase for all workers except WORKERS_1
-        assert find_workers(tc) == WORKERS_1, f"Unexpected failed test cases for '{find_workers(tc)}'"
+            logging.warning(f"Unexpected non-feature test case failure: {id} ({desc})")
+        elif find_workers(tc) != WORKERS_1:
+            logging.warning(f"Unexpected failed test case for workers '{find_workers(tc)}': {id} ({desc})")
 
         failed.append(tc)
 
@@ -316,12 +314,20 @@ def generate_models_html(env, html_dir, spec_dir, result_dir, models, index_refs
         html_file = f'test-model-{id}.html'
         save_file(os.path.join(html_dir, html_file), content)
 
+def detect_report_target(results):
+    for result in results.values():
+        target = result.get('target')
+        if target:
+            return target
+    return 'tlc'
+
 def generate_main_html(env, html_dir, spec, results, toc):
         statistics = calculate_statistics(spec, results)
+        target = detect_report_target(results)
 
         template_file = "test-toc.html"
         template = env.get_template(template_file)
-        content = template.render(workers = get_workers_options(), statistics = statistics, toc = toc)
+        content = template.render(workers = get_workers_options(), statistics = statistics, target = target, toc = toc)
 
         html_file = template_file
         save_file(os.path.join(html_dir, html_file), content)

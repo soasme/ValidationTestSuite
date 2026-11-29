@@ -66,7 +66,7 @@ explanation. <b>There must be no failed tests without explanation</b>
           </td>
           <td>
             {% if tc.type == "ref-tlc" %}
-              TLC with reduction strategy:
+              Model checker with reduction strategy:
                 <ul>
                   {% if 'feature_case' in tc.desc.reduction_strategy %}
                   <li>
@@ -84,18 +84,20 @@ explanation. <b>There must be no failed tests without explanation</b>
                   </li>
                   {% endif %}
               </ul>
+            {% elif tc.type == "ref-anomalous" %}
+              Anomalous condition ({{ tc.desc.tag }})
             {% else %}
               Apalache
             {% endif %}
           </td>
           <td>
-            <span class="keyword">{{ tc.desc.case_feature }}</span>
+            <span class="keyword">{{ tc.desc.get('case_feature', tc.desc.get('symmetry', tc.desc.get('tag', ''))) }}</span>
           </td>
           <td>
-            <span class="keyword">{{ tc.desc.plug_feature }}</span>
+            <span class="keyword">{{ tc.desc.get('plug_feature', '') }}</span>
           </td>
           <td>
-            <span class="keyword">{{ tc.desc.check_deadlock }}</span>
+            <span class="keyword">{{ tc.desc.get('check_deadlock', '') }}</span>
           </td>
             <td>
               <span class="keyword">
@@ -107,9 +109,15 @@ explanation. <b>There must be no failed tests without explanation</b>
                 <li>
                     <a href=test-model-{{tc.tlc.id}}.html>Model Under Test</a>: <span class="keyword">{{ results[tc.id].tlc_status }}</span>
                 </li>
+                {% if tc.ref is defined %}
                 <li>
                     <a href=test-model-{{tc.ref.id}}.html>Equivalent Model</a>: <span class="keyword">{{ results[tc.id].ref_status }}</span>
                 </li>
+                {% else %}
+                <li>
+                    Expected Status: <span class="keyword">{{ results[tc.id].ref_status }}</span>
+                </li>
+                {% endif %}
                 </ul>
             </td>
       </tr>

@@ -16,7 +16,14 @@
 # limitations under the License.
 
 set -eo pipefail
-readonly PROJECT_DIR=$( readlink -f `dirname $0`/.. )
-readonly CPUS=$( nproc )
-readonly REPORT_DIR=${PROJECT_DIR}/mount/tqr
-python -m testgen -o ${REPORT_DIR} -s -e --html -x ${PROJECT_DIR}/explanation.yaml -w ${CPUS} --report-unused-explanations "$@"
+readonly PROJECT_DIR=$( cd "$(dirname "$0")/.." && pwd )
+readonly CPUS=$( nproc 2>/dev/null || sysctl -n hw.ncpu )
+readonly TARGET=${TARGET:-tlc}
+if [ "${TARGET}" = "manyan" ]; then
+    readonly DEFAULT_REPORT_DIR=${PROJECT_DIR}/mount/tqr-manyan
+    python tools/download_manyan.py
+else
+    readonly DEFAULT_REPORT_DIR=${PROJECT_DIR}/mount/tqr
+fi
+readonly REPORT_DIR=${REPORT_DIR:-${DEFAULT_REPORT_DIR}}
+python -m testgen --target "${TARGET}" -o "${REPORT_DIR}" -s -e --html -x "${PROJECT_DIR}/explanation.yaml" -w "${CPUS}" --report-unused-explanations "$@"

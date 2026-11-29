@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import importlib.util
 import logging
 import os
 import json
@@ -61,27 +62,53 @@ RESULT_ASSUMPTION='assumption'
 RESULT_ASSERT='assert'
 RESULT_CRASH='crash'
 
+TARGET_TLC = 'tlc'
+TARGET_MANYAN = 'manyan'
+VALID_TARGETS = (TARGET_TLC, TARGET_MANYAN)
+
 tlc_default_jar = os.path.join('tools', '2026.04.27.203507', 'tla2tools.jar')
 apalache_default_jar = os.path.join('tools', 'apalache-0.57.0.jar')
 jacoco_default_jar = os.path.join('tools', 'jacoco', 'jacocoagent.jar')
 
+active_target = TARGET_TLC
 tlc_jar = None
 apalache_jar = None
 jacoco_jar = None
+manyan_bin = None
 
 tmp_dir = None
 
-def prepare_execution_environment(tlc_jar_override = None, apalache_jar_override = None, jacoco_jar_override = None):
+def _load_manyan_downloader():
+    script_path = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), '..', 'tools', 'download_manyan.py')
+    )
+    spec = importlib.util.spec_from_file_location('download_manyan', script_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+def prepare_execution_environment(
+        tlc_jar_override = None,
+        apalache_jar_override = None,
+        jacoco_jar_override = None,
+        target = TARGET_TLC,
+        manyan_bin_override = None):
     """
-    Resolve TLC, Apalache, and JaCoCo jar files.
+    Resolve TLC / Manyan, Apalache, and JaCoCo executables/jar files.
     Arguments:
         tlc_jar_override: Override the default TLC jar file
         apalache_jar_override: Override the default Apalache jar file
         jacoco_jar_override: Override the default JaCoCo jar file
+        target: Model checker target under test ('tlc' or 'manyan')
+        manyan_bin_override: Override the default Manyan binary path
     """
+    if target not in VALID_TARGETS:
+        logging.error(f'Unsupported target `{target}`; expected one of {VALID_TARGETS}')
+        exit(1)
+
     working_dir = os.getcwd()
 
-    # Validate JAR files by attempting to run them with Java
+    # Validate JAR files by attempting to inspect them with unzip
     def validate_jar(jar_file_override, default_jar_file, name):
         effective_jar_file = jar_file_override or default_jar_file
         full_jar_file = os.path.join(working_dir, effective_jar_file)
@@ -100,12 +127,47 @@ def prepare_execution_environment(tlc_jar_override = None, apalache_jar_override
             logging.error(f'Failed to validate {jar_ref}: {e}')
             exit(1)
 
-    global tlc_jar, apalache_jar, jacoco_jar
-    tlc_jar = validate_jar(tlc_jar_override, tlc_default_jar, 'TLC')
-    apalache_jar = validate_jar(apalache_jar_override, apalache_default_jar, 'Apalache')
-    jacoco_jar = validate_jar(jacoco_jar_override, jacoco_default_jar, 'JaCoCo')
+    def validate_manyan(bin_override):
+        if bin_override:
+            full_bin = os.path.abspath(os.path.join(working_dir, bin_override))
+        else:
+            downloader = _load_manyan_downloader()
+            try:
+                full_bin = downloader.ensure_manyan_downloaded(
+                    dest_dir=downloader.default_manyan_dir(working_dir)
+                )
+            except Exception as e:
+                logging.error(f'Failed to download pinned Manyan: {e}')
+                exit(1)
 
-async def run_wrapper(exec_dir, id, force, f):
+        if not os.path.isfile(full_bin):
+            logging.error(f'Manyan executable `{full_bin}` not found or not a file')
+            exit(1)
+        try:
+            result = subprocess.run([full_bin, '-version'],
+                                    capture_output=True, text=True, timeout=10)
+            if result.returncode != 0:
+                logging.error(f'Manyan executable `{full_bin}` failed `-version` check')
+                exit(1)
+            logging.info(f'Using {result.stdout.strip()} ({full_bin})')
+            return full_bin
+        except (subprocess.TimeoutExpired, subprocess.SubprocessError, OSError) as e:
+            logging.error(f'Failed to validate Manyan executable `{full_bin}`: {e}')
+            exit(1)
+
+    global active_target, tlc_jar, apalache_jar, jacoco_jar, manyan_bin
+    active_target = target
+    apalache_jar = validate_jar(apalache_jar_override, apalache_default_jar, 'Apalache')
+    if target == TARGET_TLC:
+        tlc_jar = validate_jar(tlc_jar_override, tlc_default_jar, 'TLC')
+        jacoco_jar = validate_jar(jacoco_jar_override, jacoco_default_jar, 'JaCoCo')
+        manyan_bin = None
+    else:
+        tlc_jar = None
+        jacoco_jar = None
+        manyan_bin = validate_manyan(manyan_bin_override)
+
+async def run_wrapper(exec_dir, id, force, f, runner_name = None):
     cache = os.path.join(exec_dir, id)
     os.makedirs(cache, exist_ok = True)
 
@@ -114,8 +176,14 @@ async def run_wrapper(exec_dir, id, force, f):
         try:
             with open(meta_file, 'r') as h:
                 d = json.load(h)
+                cached_runner = d.get('runner')
+                runner_matches = (
+                    runner_name is None
+                    or cached_runner == runner_name
+                    or (cached_runner is None and runner_name in (TARGET_TLC, 'apalache'))
+                )
                 non_crash = [RESULT_SUCCESS, RESULT_VIOLATION, RESULT_DEADLOCK]
-                if 'status' in d and d['status'] in non_crash:
+                if runner_matches and 'status' in d and d['status'] in non_crash:
                     return d['status']
         except json.JSONDecodeError:
             pass
@@ -129,6 +197,8 @@ async def run_wrapper(exec_dir, id, force, f):
         'retcode' : returncode,
         'status' : status
     }
+    if runner_name is not None:
+        meta['runner'] = runner_name
 
     with open(meta_file, 'w') as h:
         h.write(json.dumps(meta, indent = 2))
@@ -201,6 +271,28 @@ def tlc_args(spec_dir, exec_dir, desc, coverage):
         os.path.join(spec_dir, desc['main_module']) + '.tla'
     ]
 
+def classify_tlc_compatible_result(returncode, stdout):
+    if returncode == 0:
+        return RESULT_SUCCESS
+    elif returncode == VIOLATION_DEADLOCK:
+        return RESULT_DEADLOCK
+    elif returncode == VIOLATION_ASSUMPTION:
+        return RESULT_ASSUMPTION
+    elif returncode in tlc_violation_codes:
+        return RESULT_VIOLATION
+    elif (
+            # Normal way to detect assertion violations
+            returncode == VIOLATION_ASSERT or
+            # If used inside function bodies and ENABLED, TLC reports a different error code
+            # so we analyze the output to detect assertion violations
+            b'The first argument of Assert evaluated to FALSE' in stdout or
+            # This is a special case for assertions: equivalent TLC test cases are expected to
+            # crash by comparing string "assert crash" with a boolean value.
+            b'Attempted to check equality of string "assert crash"' in stdout):
+        return RESULT_ASSERT
+    else:
+        return RESULT_CRASH
+
 async def run_tlc_internal(spec_dir, exec_dir, desc, coverage, is_anomalous, max_concurrent_tasks=1):
     env = os.environ.copy()
     env['TMPDIR'] = mk_tmp(desc)
@@ -213,27 +305,53 @@ async def run_tlc_internal(spec_dir, exec_dir, desc, coverage, is_anomalous, max
         result = await run_process_anomalous(desc['anomalous_conditions'], *args, env = env, max_concurrent_tasks=max_concurrent_tasks)
 
     (exec_desc, returncode, stdout) = result
+    status = classify_tlc_compatible_result(returncode, stdout)
 
-    if returncode == 0:
-        status = RESULT_SUCCESS
-    elif returncode == VIOLATION_DEADLOCK:
-        status = RESULT_DEADLOCK
-    elif returncode == VIOLATION_ASSUMPTION:
-        status = RESULT_ASSUMPTION
-    elif returncode in tlc_violation_codes:
-        status = RESULT_VIOLATION
-    elif (
-            # Normal way to detect assertion violations
-            returncode == VIOLATION_ASSERT or
-            # If used inside function bodies and ENABLED, TLC reports a different error code
-            # so we analyze the output to detect assertion violations
-            b'The first argument of Assert evaluated to FALSE' in stdout or
-            # This is a special case for assertions: equivalent TLC test cases are expected to
-            # crash by comparing string "assert crash" with a boolean value.
-            b'Attempted to check equality of string "assert crash"' in stdout):
-        status = RESULT_ASSERT
+    return (exec_desc, status, returncode, stdout)
+
+def manyan_args(spec_dir, desc):
+    # Add TLA-Library property if needed (same convention as TLC)
+    relative_search_paths = desc['search_paths']
+    if relative_search_paths:
+        search_paths = os.pathsep.join([os.path.join(spec_dir, p) for p in relative_search_paths])
+        search_paths_opts = [f'-DTLA-Library={search_paths}']
     else:
-        status = RESULT_CRASH
+        search_paths_opts = []
+
+    assert manyan_bin
+
+    max_polynomial_index = 130
+    polynomial_index = random.randint(0, max_polynomial_index)
+
+    return [
+        manyan_bin,
+    ] + search_paths_opts + [
+        '-fp', str(polynomial_index),
+        '-lncheck', 'final',
+        '-metadir', mk_tmp(desc),
+    ] + desc['cmd_options'] + [
+        '-config', os.path.join(spec_dir, desc['cfg']['file']),
+        os.path.join(spec_dir, desc['main_module']) + '.tla'
+    ]
+
+async def run_manyan_internal(spec_dir, desc, is_anomalous, max_concurrent_tasks=1):
+    env = os.environ.copy()
+    env['TMPDIR'] = mk_tmp(desc)
+
+    args = manyan_args(spec_dir, desc)
+
+    if not is_anomalous:
+        result = await run_process(*args, env = env, max_concurrent_tasks=max_concurrent_tasks)
+    else:
+        anomalous = dict(desc['anomalous_conditions'])
+        if anomalous.get('tag') == AnomalousCondition.OutOfHandles.value:
+            # Manyan is a native binary that opens far fewer file descriptors than the JVM;
+            # cap open handles below its worker/metadir requirement to genuinely exercise FD exhaustion.
+            anomalous['max-handles'] = min(anomalous.get('max-handles', 20), 6)
+        result = await run_process_anomalous(anomalous, *args, env = env, max_concurrent_tasks=max_concurrent_tasks)
+
+    (exec_desc, returncode, stdout) = result
+    status = classify_tlc_compatible_result(returncode, stdout)
 
     return (exec_desc, status, returncode, stdout)
 
@@ -279,14 +397,27 @@ async def run_tlc(spec_dir, exec_dir, desc, force, execution_results, coverage, 
     async def f():
         r = await run_tlc_internal(spec_dir, exec_dir, desc, coverage, is_anomalous, max_concurrent_tasks)
         return r
-    r = await run_wrapper(exec_dir, desc['id'], force, f)
+    r = await run_wrapper(exec_dir, desc['id'], force, f, runner_name = TARGET_TLC)
     execution_results[desc['id']] = r
+
+async def run_manyan(spec_dir, exec_dir, desc, force, execution_results, is_anomalous, max_concurrent_tasks=1):
+    async def f():
+        r = await run_manyan_internal(spec_dir, desc, is_anomalous, max_concurrent_tasks)
+        return r
+    r = await run_wrapper(exec_dir, desc['id'], force, f, runner_name = TARGET_MANYAN)
+    execution_results[desc['id']] = r
+
+async def run_target(spec_dir, exec_dir, desc, force, execution_results, coverage, is_anomalous, max_concurrent_tasks=1):
+    if active_target == TARGET_MANYAN:
+        await run_manyan(spec_dir, exec_dir, desc, force, execution_results, is_anomalous, max_concurrent_tasks)
+    else:
+        await run_tlc(spec_dir, exec_dir, desc, force, execution_results, coverage, is_anomalous, max_concurrent_tasks)
 
 async def run_apalache(spec_dir, exec_dir, desc, force, execution_results, max_concurrent_tasks=1):
     async def f():
         r = await run_apalache_internal(spec_dir, desc, max_concurrent_tasks)
         return r
-    r = await run_wrapper(exec_dir, desc['id'], force, f)
+    r = await run_wrapper(exec_dir, desc['id'], force, f, runner_name = 'apalache')
     execution_results[desc['id']] = r
 
 def collect_testcase(spec_dir, exec_dir, desc, force, tasks, execution_results, coverage, max_concurrent_tasks=1):
@@ -304,7 +435,7 @@ def collect_testcase(spec_dir, exec_dir, desc, force, tasks, execution_results, 
 
     tlc_id = desc['tlc']['id']
     if tlc_id not in tasks:
-        tasks[tlc_id] = run_tlc(
+        tasks[tlc_id] = run_target(
             tlc_path,
             exec_dir,
             desc['tlc'],
@@ -323,7 +454,7 @@ def collect_testcase(spec_dir, exec_dir, desc, force, tasks, execution_results, 
                 tasks[ref_id] = run_apalache(
                     ref_path, exec_dir, desc['ref'], force, execution_results, max_concurrent_tasks)
             elif desc['type'] == TestCaseType_RefTlc:
-                tasks[ref_id] = run_tlc(
+                tasks[ref_id] = run_target(
                     ref_path, exec_dir, desc['ref'], force, execution_results,
                     coverage = False, is_anomalous = False, max_concurrent_tasks = max_concurrent_tasks)
             else:
@@ -384,6 +515,7 @@ def testcase_execution_report(report, explanation_db, execution_results):
 
     assert verdict
 
+    report['target'] = active_target
     report['tlc_status'] = tlc
     report['ref_status'] = ref
     report['verdict'] = verdict

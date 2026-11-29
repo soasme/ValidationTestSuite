@@ -1,0 +1,110 @@
+name: Manyan Validation Test Suite
+on:
+  push:
+    branches: [main, manyan]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 0 */14 * *'
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@v4
+      - name: Install python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+      - name: Install testgen dependencies
+        run: pip install -r requirements.txt
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+  validate-manyan:
+    runs-on: ubuntu-latest
+    needs: unit-tests
+
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Install python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: adopt
+          java-version: 17
+      - name: Ensure Apalache 0.57.0 jar is present
+        run: |
+            if ! unzip -tq tools/apalache-0.57.0.jar >/dev/null 2>&1; then
+              curl -fsSL https://github.com/apalache-mc/apalache/releases/download/v0.57.0/apalache-0.57.0.tgz | tar -xz -C /tmp
+              cp /tmp/apalache-0.57.0/lib/apalache.jar tools/apalache-0.57.0.jar
+            fi
+      - name: Download pinned Manyan 0.20.0
+        run: |
+            python tools/download_manyan.py --print-path
+            ./tools/manyan/0.20.0/manyan -version
+      - name: Install testgen dependencies
+        run: pip install -r requirements.txt
+      - name: Configure App armor profile to allow testgen to use bubblewrap ## https://github.com/DevToys-app/DevToys/issues/1198#issuecomment-2985517203
+        run: |
+            sudo apt-get update && sudo apt-get install -y bubblewrap uidmap apparmor-profiles apparmor-profiles-extra
+            sudo ln -sf /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/bwrap
+            sudo apparmor_parser -r /etc/apparmor.d/bwrap
+            bwrap --ro-bind / / --unshare-user --unshare-ipc echo "bwrap successfully configured"
+      - name: Run testgen (Manyan 0.20.0)
+        run: |
+            python -m testgen --target manyan --manyan-bin tools/manyan/0.20.0/manyan -o reports-manyan/ -s -e --html -x explanation.yaml -w $(nproc) --reduced-workers
+      - name: Compress reports before archiving
+        if: always()
+        run: |
+            zip -r reports-manyan.zip reports-manyan/
+      - name: Archive generated reports as workflow artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          include-hidden-files: true
+          name: Manyan-Validation-Test-Suite-Report
+          path: |
+            reports-manyan.zip
+      - name: Convert execution report to SARIF
+        if: always()
+        run: |
+            python tools/execution_report_to_sarif.py \
+              --execution-report reports-manyan/execution/execution.json \
+              --sarif-output reports-manyan/validation.sarif \
+              --summary-output reports-manyan/execution-summary.json
+      - name: Upload SARIF report
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: reports-manyan/validation.sarif
+          category: manyan-validation
+      - name: Fail workflow on unexplained deviations
+        if: always()
+        run: |
+            python - <<'PY'
+            import json
+            import pathlib
+            import sys
+
+            p = pathlib.Path("reports-manyan/execution-summary.json")
+            if not p.exists():
+                print("Missing reports-manyan/execution-summary.json; failing gate.")
+                sys.exit(1)
+
+            d = json.load(p.open())
+            print(f"failed_unexplained={d.get('failed_unexplained')}")
+            sys.exit(1 if d.get("failed_unexplained", 1) > 0 else 0)
+            PY

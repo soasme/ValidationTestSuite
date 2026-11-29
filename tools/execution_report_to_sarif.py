@@ -69,10 +69,11 @@ def make_result(
     rule_id: str,
 ) -> Dict[str, Any]:
     descriptor = testcase_descriptor(testcase, testcase_id)
+    target = testcase.get("target", "tlc")
     tlc_status = testcase.get("tlc_status", "unknown")
     ref_status = testcase.get("ref_status", "unknown")
     explanation = testcase.get("explanation")
-    message = f"Validation testcase {descriptor} failed (tlc={tlc_status}, ref={ref_status})"
+    message = f"Validation testcase {descriptor} failed ({target}={tlc_status}, ref={ref_status})"
     if explanation:
         message += f". Explanation: {explanation}"
 
@@ -92,6 +93,7 @@ def make_result(
         ],
         "properties": {
             "testcaseId": testcase_id,
+            "target": target,
             "tlcStatus": tlc_status,
             "refStatus": ref_status,
             "explained": bool(testcase.get("explained", False)),
