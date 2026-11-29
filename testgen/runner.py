@@ -216,6 +216,24 @@ def mk_tmp(desc):
     os.makedirs(dir_name, exist_ok = True)
     return dir_name
 
+TLC_WARNINGS_AS_ERRORS = [
+    # From SANY
+    4800, # EXTENDED_MODULES_SYMBOL_UNIFICATION_AMBIGUITY
+    4801, # INSTANCED_MODULES_SYMBOL_UNIFICATION_AMBIGUITY
+    # From TLC
+    1000, # GENERAL
+    2142, # TLC_WRONG_RECORD_FIELD_NAME
+    2141, # TLC_WRONG_TUPLE_FIELD_NAME
+    2139, # TLC_COULD_NOT_DETERMINE_SUBSCRIPT
+    2140, # TLC_SUBSCRIPT_CONTAIN_NO_STATE_VAR
+    2400, # TLC_MODULE_VALUE_JAVA_METHOD_OVERRIDE_MISMATCH
+    2402, # TLC_MODULE_VALUE_JAVA_METHOD_OVERRIDE_MODULE_MISMATCH
+    2403, # TLC_MODULE_VALUE_JAVA_METHOD_OVERRIDE_IDENTIFIER_MISMATCH
+    2143, # TLC_UNCHANGED_VARIABLE_CHANGED
+    2144, # TLC_EXCEPT_APPLIED_TO_UNKNOWN_FIELD
+    2156, # TLC_FEATURE_UNSUPPORTED
+]
+
 def tlc_args(spec_dir, exec_dir, desc, coverage):
     # Add TLA-Library option if needed
     relative_search_paths = desc['search_paths']
@@ -234,24 +252,6 @@ def tlc_args(spec_dir, exec_dir, desc, coverage):
     else:
         jacoco = []
 
-    warnings_as_errors = [
-        # From SANY
-        4800, # EXTENDED_MODULES_SYMBOL_UNIFICATION_AMBIGUITY
-        4801, # INSTANCED_MODULES_SYMBOL_UNIFICATION_AMBIGUITY
-        # From TLC
-        1000, # GENERAL
-        2142, # TLC_WRONG_RECORD_FIELD_NAME
-        2141, # TLC_WRONG_TUPLE_FIELD_NAME
-        2139, # TLC_COULD_NOT_DETERMINE_SUBSCRIPT
-        2140, # TLC_SUBSCRIPT_CONTAIN_NO_STATE_VAR
-        2400, # TLC_MODULE_VALUE_JAVA_METHOD_OVERRIDE_MISMATCH
-        2402, # TLC_MODULE_VALUE_JAVA_METHOD_OVERRIDE_MODULE_MISMATCH
-        2403, # TLC_MODULE_VALUE_JAVA_METHOD_OVERRIDE_IDENTIFIER_MISMATCH
-        2143, # TLC_UNCHANGED_VARIABLE_CHANGED
-        2144, # TLC_EXCEPT_APPLIED_TO_UNKNOWN_FIELD
-        2156, # TLC_FEATURE_UNSUPPORTED
-    ]
-
     max_polynomial_index = 130
     polynomial_index = random.randint(0, max_polynomial_index)
 
@@ -264,7 +264,7 @@ def tlc_args(spec_dir, exec_dir, desc, coverage):
         'tlc2.TLC',
         '-fp', str(polynomial_index),
         '-lncheck', 'final',
-        '-messagesAsErrors', ','.join(map(str, warnings_as_errors)),
+        '-messagesAsErrors', ','.join(map(str, TLC_WARNINGS_AS_ERRORS)),
         '-metadir', mk_tmp(desc)
     ] + desc['cmd_options'] + [
         '-config', os.path.join(spec_dir, desc['cfg']['file']),
@@ -328,6 +328,7 @@ def manyan_args(spec_dir, desc):
     ] + search_paths_opts + [
         '-fp', str(polynomial_index),
         '-lncheck', 'final',
+        '-messagesAsErrors', ','.join(map(str, TLC_WARNINGS_AS_ERRORS)),
         '-metadir', mk_tmp(desc),
     ] + desc['cmd_options'] + [
         '-config', os.path.join(spec_dir, desc['cfg']['file']),

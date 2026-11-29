@@ -15,7 +15,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Download (or build from source) the pinned Manyan binary for this platform."""
+"""Download (or build from pinned source commit) Manyan for this platform."""
 
 import argparse
 import hashlib
@@ -35,31 +35,12 @@ from typing import Dict, Optional, Tuple
 MANYAN_REPO = "soasme/manyan"
 MANYAN_VERSION = "0.20.0"
 MANYAN_TAG = f"v{MANYAN_VERSION}"
-MANYAN_COMMIT = "1dc2a17bfeabff4b903ab176181d68e88e852af6"
+MANYAN_COMMIT = "996395007b97f7a339206d014c027a40791aa0cb"
+MANYAN_PIN_ID = f"{MANYAN_VERSION}-{MANYAN_COMMIT[:12]}"
+MANYAN_SOURCE_SHA256 = "a4bbef65ca3a8d1f3102693e3699440fd083dc161cffa4b35c639bfdb962dd24"
 
-# SHA-256 digests from https://github.com/soasme/manyan/releases/download/v0.20.0/SHA256SUMS
-MANYAN_ASSETS: Dict[str, Tuple[str, str]] = {
-    "linux-arm64": (
-        f"manyan-{MANYAN_VERSION}-linux-arm64.tar.gz",
-        "b5c375a5851a98874aef758fbb2e4493c03d1d22093e0b1d7c6d17a40937d63c",
-    ),
-    "linux-x86_64": (
-        f"manyan-{MANYAN_VERSION}-linux-x86_64.tar.gz",
-        "7f2ff059961f962dd7e5726579b12e5d6d8aebfe4b1c5c424e3e5ec6548a0925",
-    ),
-    "macos-arm64": (
-        f"manyan-{MANYAN_VERSION}-macos-arm64.tar.gz",
-        "5354a568d459d18beebefb574525939b72a93cb1e38e5c71245f1fd5f526ceaa",
-    ),
-    "macos-x86_64": (
-        f"manyan-{MANYAN_VERSION}-macos-x86_64.tar.gz",
-        "0c000b99d1e2ba852ddf7c7fe535bd2c3bf70a2173227aa8d6d1363acb0ac9cf",
-    ),
-    "windows-x86_64": (
-        f"manyan-{MANYAN_VERSION}-windows-x86_64.zip",
-        "74db558cafd13649fd35a749c5a017ad66d86fd214a4daf4255bf69995fcd01a",
-    ),
-}
+# Prebuilt release assets for this pinned commit (populated when pinned to a tagged release).
+MANYAN_ASSETS: Dict[str, Tuple[str, str]] = {}
 
 
 def detect_platform(
@@ -84,10 +65,7 @@ def detect_platform(
     else:
         raise RuntimeError(f"Unsupported CPU architecture for Manyan release binary: {arch}")
 
-    key = f"{os_key}-{arch_key}"
-    if key not in MANYAN_ASSETS:
-        raise RuntimeError(f"No prebuilt Manyan {MANYAN_VERSION} release asset for {key}")
-    return key
+    return f"{os_key}-{arch_key}"
 
 
 def binary_name(system: Optional[str] = None) -> str:
@@ -97,7 +75,7 @@ def binary_name(system: Optional[str] = None) -> str:
 
 def default_manyan_dir(base_dir: Optional[str] = None) -> str:
     root = base_dir if base_dir is not None else os.getcwd()
-    return os.path.join(root, "tools", "manyan", MANYAN_VERSION)
+    return os.path.join(root, "tools", "manyan", MANYAN_PIN_ID)
 
 
 def default_manyan_bin(base_dir: Optional[str] = None) -> str:
@@ -191,6 +169,13 @@ def build_from_source(dest_dir: str) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         archive_path = os.path.join(tmp, f"manyan-{MANYAN_COMMIT}.tar.gz")
         _download_file(url, archive_path)
+        actual_sha256 = sha256_file(archive_path)
+        if MANYAN_SOURCE_SHA256 and actual_sha256 != MANYAN_SOURCE_SHA256:
+            raise RuntimeError(
+                f"SHA-256 mismatch for source archive {MANYAN_COMMIT}.tar.gz: "
+                f"expected {MANYAN_SOURCE_SHA256}, got {actual_sha256}"
+            )
+        logging.info(f"Verified SHA-256 for source archive {MANYAN_COMMIT[:12]}: {actual_sha256}")
         src_root = os.path.join(tmp, "src")
         os.makedirs(src_root, exist_ok=True)
         with tarfile.open(archive_path, "r:gz") as tar:
@@ -198,8 +183,8 @@ def build_from_source(dest_dir: str) -> str:
         extracted = os.path.join(src_root, f"manyan-{MANYAN_COMMIT}")
         if not os.path.isdir(extracted):
             raise RuntimeError(f"Expected source directory {extracted} not found after extraction")
-        logging.info(f"Building Manyan {MANYAN_VERSION} ({MANYAN_COMMIT}) from source...")
-        subprocess.run(["make"], cwd=extracted, check=True)
+        logging.info(f"Building Manyan {MANYAN_PIN_ID} from source...")
+        subprocess.run(["make"], cwd=extracted, stdout=sys.stderr, check=True)
         built_bin = os.path.join(extracted, binary_name())
         if not os.path.isfile(built_bin):
             raise RuntimeError(f"Build succeeded but {built_bin} was not produced")
@@ -214,6 +199,7 @@ def build_from_source(dest_dir: str) -> str:
         raise RuntimeError(
             f"Built binary {dest_bin} failed version verification (expected {MANYAN_VERSION})"
         )
+    logging.info(f"Installed Manyan {MANYAN_PIN_ID} to {dest_bin}")
     return dest_bin
 
 
@@ -227,13 +213,17 @@ def ensure_manyan_downloaded(
     bin_path = os.path.join(target_dir, binary_name())
 
     if not force and verify_binary_version(bin_path):
-        logging.info(f"Using cached Manyan {MANYAN_VERSION} at {bin_path}")
+        logging.info(f"Using cached Manyan {MANYAN_PIN_ID} at {bin_path}")
         return bin_path
 
-    if from_source:
+    if from_source or not MANYAN_ASSETS:
         return build_from_source(target_dir)
 
     plat = platform_override or detect_platform()
+    if plat not in MANYAN_ASSETS:
+        logging.info(f"No prebuilt asset for {plat}; building from pinned commit {MANYAN_COMMIT}")
+        return build_from_source(target_dir)
+
     asset_name, expected_sha256 = MANYAN_ASSETS[plat]
     url = release_asset_url(asset_name)
 
@@ -253,27 +243,27 @@ def ensure_manyan_downloaded(
             f"Downloaded Manyan binary at {bin_path} failed version check for {MANYAN_VERSION}"
         )
 
-    logging.info(f"Installed Manyan {MANYAN_VERSION} ({MANYAN_COMMIT[:12]}) to {bin_path}")
+    logging.info(f"Installed Manyan {MANYAN_PIN_ID} to {bin_path}")
     return bin_path
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            f"Download pinned Manyan {MANYAN_VERSION} ({MANYAN_COMMIT}) "
+            f"Download or build pinned Manyan {MANYAN_PIN_ID} "
             f"from https://github.com/{MANYAN_REPO}"
         )
     )
     parser.add_argument(
         "--dest-dir",
         default=None,
-        help=f"Destination directory (default: tools/manyan/{MANYAN_VERSION})",
+        help=f"Destination directory (default: tools/manyan/{MANYAN_PIN_ID})",
     )
     parser.add_argument(
         "--force",
         action="store_true",
         default=False,
-        help="Re-download even if pinned binary already exists",
+        help="Re-download/rebuild even if pinned binary already exists",
     )
     parser.add_argument(
         "--from-source",

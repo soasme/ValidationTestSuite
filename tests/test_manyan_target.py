@@ -44,11 +44,15 @@ class DownloadManyanTests(unittest.TestCase):
         self.assertEqual(download_manyan.MANYAN_VERSION, "0.20.0")
         self.assertEqual(
             download_manyan.MANYAN_COMMIT,
-            "1dc2a17bfeabff4b903ab176181d68e88e852af6",
+            "996395007b97f7a339206d014c027a40791aa0cb",
+        )
+        self.assertEqual(
+            download_manyan.MANYAN_SOURCE_SHA256,
+            "a4bbef65ca3a8d1f3102693e3699440fd083dc161cffa4b35c639bfdb962dd24",
         )
         self.assertEqual(
             download_manyan.source_archive_url(),
-            "https://github.com/soasme/manyan/archive/1dc2a17bfeabff4b903ab176181d68e88e852af6.tar.gz",
+            "https://github.com/soasme/manyan/archive/996395007b97f7a339206d014c027a40791aa0cb.tar.gz",
         )
         self.assertEqual(
             download_manyan.release_asset_url("manyan-0.20.0-linux-x86_64.tar.gz"),
@@ -134,13 +138,14 @@ class ManyanRunnerTests(unittest.TestCase):
             self.assertIn(f"-DTLA-Library={expected_lib}", args)
             self.assertIn("-fp", args)
             self.assertIn("-lncheck", args)
+            self.assertIn("-messagesAsErrors", args)
+            self.assertIn(",".join(map(str, runner.TLC_WARNINGS_AS_ERRORS)), args)
             self.assertIn("-metadir", args)
             self.assertIn("-workers", args)
             self.assertIn("2", args)
             self.assertIn("-config", args)
             self.assertEqual(args[-2], "/tmp/spec/TLC_M0.cfg")
             self.assertEqual(args[-1], "/tmp/spec/TLC_M0.tla")
-            self.assertNotIn("-messagesAsErrors", args)
         finally:
             if runner.tmp_dir is not None:
                 runner.tmp_dir.cleanup()

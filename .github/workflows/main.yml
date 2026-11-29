@@ -140,7 +140,7 @@ jobs:
       - name: Install python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.9'
+          python-version: '3.12'
       - name: Install Java
         uses: actions/setup-java@v4
         with:
@@ -152,9 +152,11 @@ jobs:
               curl -fsSL https://github.com/apalache-mc/apalache/releases/download/v0.57.0/apalache-0.57.0.tgz | tar -xz -C /tmp
               cp /tmp/apalache-0.57.0/lib/apalache.jar tools/apalache-0.57.0.jar
             fi
-      - name: Download pinned Manyan 0.20.0
+      - name: Download/build pinned Manyan (9963950)
         run: |
-            python tools/download_manyan.py --print-path
+            MANYAN_BIN=$(python tools/download_manyan.py --print-path)
+            echo "MANYAN_BIN=${MANYAN_BIN}" >> "$GITHUB_ENV"
+            "${MANYAN_BIN}" -version
       - name: Install testgen dependencies
         run: pip install -r requirements.txt
       - name: Run unit tests
@@ -165,9 +167,9 @@ jobs:
             sudo ln -sf /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/bwrap
             sudo apparmor_parser -r /etc/apparmor.d/bwrap
             bwrap --ro-bind / / --unshare-user --unshare-ipc echo "bwrap successfully configured"
-      - name: Run testgen (Manyan 0.20.0)
+      - name: Run testgen (Manyan 9963950)
         run: |
-            python -m testgen --target manyan --manyan-bin tools/manyan/0.20.0/manyan -o reports-manyan/ -s -e --html -x explanation.yaml -w $(nproc) --reduced-workers
+            python -m testgen --target manyan --manyan-bin "${MANYAN_BIN}" -o reports-manyan/ -s -e --html -x explanation.yaml -w $(nproc) --reduced-workers
       - name: Compress Manyan reports before archiving
         if: always()
         run: |

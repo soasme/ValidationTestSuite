@@ -84,13 +84,14 @@ def run_tasks(tasks, max_concurrent_tasks):
 
     workers = [worker() for _ in range(max_concurrent_tasks)]
 
-    if asyncio.get_event_loop().is_closed():
-        asyncio.set_event_loop(asyncio.new_event_loop())
     if platform.system() == "Windows":
-        asyncio.set_event_loop(asyncio.ProactorEventLoop())
-    loop = asyncio.get_event_loop()
+        loop = asyncio.ProactorEventLoop()
+    else:
+        loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
 
-    commands = asyncio.gather(*workers)
-    loop.run_until_complete(commands)
-
-    loop.close()
+    try:
+        commands = asyncio.gather(*workers)
+        loop.run_until_complete(commands)
+    finally:
+        loop.close()
