@@ -19,7 +19,7 @@ limitations under the License.
 
 The **Validation Test Suite for TLA+** is a comprehensive testing framework that enables the use of TLC in safety-critical software development contexts, including ISO 26262 certification. This Python-based tool automatically generates and executes extensive test cases for [TLC](https://github.com/tlaplus/tlaplus), the TLA+ model checker, to help verify that it satisfies the requirements defined by Automotive Functional Safety Standard ISO 26262 for safety-critical software development.
 
-The suite supports validating [TLC](https://github.com/tlaplus/tlaplus) and [Manyan](https://github.com/soasme/manyan) (pinned to `0.20.0`+, commit `996395007b97f7a339206d014c027a40791aa0cb`) against [Apalache](https://github.com/apalache-mc/apalache) and reduced reference models, comparing results to ensure consistency and validating results through cross-checking. It produces test suites that support qualifying TLA+ model checkers for use in safety-critical applications including automotive systems, aerospace applications, medical devices, and industrial control systems.
+The suite supports validating [TLC](https://github.com/tlaplus/tlaplus) and [Manyan](https://github.com/soasme/manyan) (pinned to `0.20.2`, commit `9de1b2d5d0329c9d7f21c83731493bd360c6cf81`) against [Apalache](https://github.com/apalache-mc/apalache) and reduced reference models, comparing results to ensure consistency and validating results through cross-checking. It produces test suites that support qualifying TLA+ model checkers for use in safety-critical applications including automotive systems, aerospace applications, medical devices, and industrial control systems.
 
 This suite was created by Dmitry Kulagin (GitHub: craft095) at NVIDIA and initially contributed by NVIDIA, which successfully used this generator to qualify TLC for their safety-critical applications. Contributions are welcome! Please check the [issues](https://github.com/tlaplus/ValidationTestSuite/issues) for ways to contribute.
 
@@ -73,7 +73,7 @@ python -m testgen -o <PATH_TO_REPORTS> -s -e --html -x explanation.yaml -w <NUM_
 
 #### Running against Manyan
 
-The suite pins [Manyan](https://github.com/soasme/manyan) to commit `996395007b97f7a339206d014c027a40791aa0cb` (`0.20.0`+ with `-DTLA-Library`, higher-order `PROPERTY`, and `-messagesAsErrors` fixes). You can download/build and SHA-256 verify the pinned version explicitly, or let `testgen` fetch it automatically when `--target manyan` is used without `--manyan-bin`:
+The suite pins [Manyan](https://github.com/soasme/manyan) to commit `9de1b2d5d0329c9d7f21c83731493bd360c6cf81` (`0.20.2`). You can download/build and SHA-256 verify the pinned version explicitly, or let `testgen` fetch it automatically when `--target manyan` is used without `--manyan-bin`:
 
 ```bash
 # Optional explicit download (or pass --from-source to compile the pinned commit)

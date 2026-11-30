@@ -41,22 +41,22 @@ sarif_tool = _load_tool_module("execution_report_to_sarif", "execution_report_to
 
 class DownloadManyanTests(unittest.TestCase):
     def test_pinned_version_and_commit(self):
-        self.assertEqual(download_manyan.MANYAN_VERSION, "0.20.0")
+        self.assertEqual(download_manyan.MANYAN_VERSION, "0.20.2")
         self.assertEqual(
             download_manyan.MANYAN_COMMIT,
-            "996395007b97f7a339206d014c027a40791aa0cb",
+            "9de1b2d5d0329c9d7f21c83731493bd360c6cf81",
         )
         self.assertEqual(
             download_manyan.MANYAN_SOURCE_SHA256,
-            "a4bbef65ca3a8d1f3102693e3699440fd083dc161cffa4b35c639bfdb962dd24",
+            "64e5a56ec81c23988ec8c2233f0b0c4fcf6a649396eb008f2512b7ad61d3a00a",
         )
         self.assertEqual(
             download_manyan.source_archive_url(),
-            "https://github.com/soasme/manyan/archive/996395007b97f7a339206d014c027a40791aa0cb.tar.gz",
+            "https://github.com/soasme/manyan/archive/9de1b2d5d0329c9d7f21c83731493bd360c6cf81.tar.gz",
         )
         self.assertEqual(
-            download_manyan.release_asset_url("manyan-0.20.0-linux-x86_64.tar.gz"),
-            "https://github.com/soasme/manyan/releases/download/v0.20.0/manyan-0.20.0-linux-x86_64.tar.gz",
+            download_manyan.release_asset_url("manyan-0.20.2-linux-x86_64.tar.gz"),
+            "https://github.com/soasme/manyan/releases/download/v0.20.2/manyan-0.20.2-linux-x86_64.tar.gz",
         )
 
     def test_detect_platform(self):
@@ -74,8 +74,8 @@ class DownloadManyanTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tgz_path = os.path.join(tmp, "manyan.tar.gz")
             with tarfile.open(tgz_path, "w:gz") as tar:
-                data = b"#!/bin/sh\necho manyan version 0.20.0\n"
-                info = tarfile.TarInfo("manyan-0.20.0-linux-x86_64/manyan")
+                data = b"#!/bin/sh\necho manyan version 0.20.2\n"
+                info = tarfile.TarInfo("manyan-0.20.2-linux-x86_64/manyan")
                 info.size = len(data)
                 tar.addfile(info, io.BytesIO(data))
 
@@ -87,8 +87,8 @@ class DownloadManyanTests(unittest.TestCase):
 
             zip_path = os.path.join(tmp, "manyan.zip")
             with zipfile.ZipFile(zip_path, "w") as zf:
-                zf.writestr("manyan-0.20.0-windows-x86_64/manyan.exe", b"MZ")
-                zf.writestr("manyan-0.20.0-windows-x86_64/cygwin1.dll", b"DLL")
+                zf.writestr("manyan-0.20.2-windows-x86_64/manyan.exe", b"MZ")
+                zf.writestr("manyan-0.20.2-windows-x86_64/cygwin1.dll", b"DLL")
 
             out_zip = os.path.join(tmp, "out_zip")
             download_manyan._extract_archive(zip_path, out_zip)

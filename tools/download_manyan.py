@@ -33,14 +33,20 @@ import zipfile
 from typing import Dict, Optional, Tuple
 
 MANYAN_REPO = "soasme/manyan"
-MANYAN_VERSION = "0.20.0"
+MANYAN_VERSION = "0.20.2"
 MANYAN_TAG = f"v{MANYAN_VERSION}"
-MANYAN_COMMIT = "996395007b97f7a339206d014c027a40791aa0cb"
+MANYAN_COMMIT = "9de1b2d5d0329c9d7f21c83731493bd360c6cf81"
 MANYAN_PIN_ID = f"{MANYAN_VERSION}-{MANYAN_COMMIT[:12]}"
-MANYAN_SOURCE_SHA256 = "a4bbef65ca3a8d1f3102693e3699440fd083dc161cffa4b35c639bfdb962dd24"
+MANYAN_SOURCE_SHA256 = "64e5a56ec81c23988ec8c2233f0b0c4fcf6a649396eb008f2512b7ad61d3a00a"
 
 # Prebuilt release assets for this pinned commit (populated when pinned to a tagged release).
-MANYAN_ASSETS: Dict[str, Tuple[str, str]] = {}
+MANYAN_ASSETS: Dict[str, Tuple[str, str]] = {
+    "linux-x86_64": ("manyan-0.20.2-linux-x86_64.tar.gz", "b7bb8da46559772929d7c274f4aec888282ee862072643b22809971f3f28b519"),
+    "linux-arm64": ("manyan-0.20.2-linux-arm64.tar.gz", "18a2a97b95c5261bb71db3477bdbbe5457e4856084bc899d04257859935ee6a3"),
+    "macos-arm64": ("manyan-0.20.2-macos-arm64.tar.gz", "1a50b69f4c19187eefabb0c2e28f9b90985c06296c4210bb1fe918fcf768a1c0"),
+    "macos-x86_64": ("manyan-0.20.2-macos-x86_64.tar.gz", "7f6692be54635c578809ee5fb8d97f35722b73823a42bbe2094b4edf86a87f4a"),
+    "windows-x86_64": ("manyan-0.20.2-windows-x86_64.zip", "a340f8bfbb3dded7f3e5f4a849996a651451db5aacb554448d17c8fa15dbd5ea"),
+}
 
 
 def detect_platform(
