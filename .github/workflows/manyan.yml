@@ -61,8 +61,8 @@ jobs:
       - name: Configure App armor profile to allow testgen to use bubblewrap ## https://github.com/DevToys-app/DevToys/issues/1198#issuecomment-2985517203
         run: |
             sudo apt-get update && sudo apt-get install -y bubblewrap uidmap apparmor-profiles apparmor-profiles-extra
-            sudo ln -sf /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/bwrap
-            sudo apparmor_parser -r /etc/apparmor.d/bwrap
+            sudo ln -s /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/bwrap
+            sudo apparmor_parser /etc/apparmor.d/bwrap
             bwrap --ro-bind / / --unshare-user --unshare-ipc echo "bwrap successfully configured"
       - name: Run testgen (Manyan 9963950)
         run: |
