@@ -24,7 +24,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   validate-manyan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # 26.04 lacks the bwrap-userns-restrict profile
     needs: unit-tests
 
     permissions:
