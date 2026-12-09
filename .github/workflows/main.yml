@@ -1,5 +1,6 @@
 name: Validation Test Suite Report Generation
 on:
+  pull_request:
   repository_dispatch:
     types: [tlaplus-dispatch]
   workflow_dispatch:
@@ -27,8 +28,7 @@ jobs:
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/main.yml/enable"
 
   validate:
-    runs-on: #ubuntu-latest
-      group: ubuntu-latest-beefy
+    runs-on: ubuntu-24.04
 
     strategy:
       fail-fast: false
