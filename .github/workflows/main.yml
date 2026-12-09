@@ -27,8 +27,20 @@ jobs:
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/main.yml/enable"
 
   validate:
+    name: validate (${{ matrix.checker }})
     runs-on: #ubuntu-latest
       group: ubuntu-latest-beefy
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - checker: tlc
+            args: --tlc-jar tools/1.8.0/tla2tools.jar
+            report: TLAplus
+          - checker: manyan
+            args: --manyan-bin "$(command -v manyan)"
+            report: Manyan
 
     permissions:
       contents: write
@@ -49,11 +61,17 @@ jobs:
           distribution: adopt
           java-version: 17
       - name: Get (latest) TLC
+        if: matrix.checker == 'tlc'
         run: |
             mkdir -p tools/1.8.0
             wget https://github.com/tlaplus/tlaplus/releases/download/rolling/tla2tools.jar -O tools/1.8.0/tla2tools.jar
       - name: Install testgen dependencies
         run: pip install -r requirements.txt
+      - name: Get Manyan
+        if: matrix.checker == 'manyan'
+        run: |
+            pip install manyan==0.23.0
+            manyan -version
       - name: Configure App armor profile to allow testgen to use bubblewrap ## https://github.com/DevToys-app/DevToys/issues/1198#issuecomment-2985517203
         run: |
             sudo apt-get update && sudo apt-get install -y bubblewrap uidmap apparmor-profiles apparmor-profiles-extra
@@ -62,9 +80,9 @@ jobs:
             bwrap --ro-bind / / --unshare-user --unshare-ipc echo "bwrap successfully configured"
       - name: Run testgen
         run: |
-            python -m testgen -o reports/ -s -e --html -x explanation.yaml -w $(nproc) --tlc-jar tools/1.8.0/tla2tools.jar --reduced-workers
+            python -m testgen -o reports/ -s -e --html -x explanation.yaml -w $(nproc) ${{ matrix.args }} --reduced-workers
       - name: Upload report to https://dl.tlapl.us/validation-test-suite for easy access.
-        if: always()
+        if: always() && matrix.checker == 'tlc'
         uses: burnett01/rsync-deployments@7.1.0
         with:
           switches: -avzr --delete
@@ -82,11 +100,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           include-hidden-files: true
-          name: TLAplus-Validation-Test-Suite-Report
+          name: ${{ matrix.report }}-Validation-Test-Suite-Report
           path: |
             reports.zip
       - name: Archive generated reports as GitHub Release.
-        if: always()
+        if: always() && matrix.checker == 'tlc'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: 'sha-${{ github.sha }}'
@@ -102,7 +120,7 @@ jobs:
               --sarif-output reports/validation.sarif \
               --summary-output reports/execution-summary.json
       - name: Upload SARIF report
-        if: always()
+        if: always() && matrix.checker == 'tlc'
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: reports/validation.sarif
