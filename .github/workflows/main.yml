@@ -38,9 +38,13 @@ jobs:
           - checker: tlc
             args: --tlc-jar tools/1.8.0/tla2tools.jar
             report: TLAplus
+            dest: 1.8.0
+            zip: reports.zip
           - checker: manyan
             args: --manyan-bin "$(command -v manyan)"
             report: Manyan
+            dest: manyan/0.23.0
+            zip: manyan-0.23.0-reports.zip
 
     permissions:
       contents: write
@@ -82,19 +86,19 @@ jobs:
         run: |
             python -m testgen -o reports/ -s -e --html -x explanation.yaml -w $(nproc) ${{ matrix.args }} --reduced-workers
       - name: Upload report to https://dl.tlapl.us/validation-test-suite for easy access.
-        if: always() && matrix.checker == 'tlc'
+        if: always()
         uses: burnett01/rsync-deployments@7.1.0
         with:
           switches: -avzr --delete
           path: reports/
-          remote_path: validation-test-suite/1.8.0/
+          remote_path: validation-test-suite/${{ matrix.dest }}/
           remote_host: upload.tlapl.us
           remote_user: github
           remote_key: ${{ secrets.INRIA_SSH_PRIVKEY }}
       - name: Compress reports before archiving.
         if: always()
         run: |
-            zip -r reports.zip reports/
+            zip -r ${{ matrix.zip }} reports/
       - name: Archive generated reports as workflow artifact.
         if: always()
         uses: actions/upload-artifact@v4
@@ -102,14 +106,14 @@ jobs:
           include-hidden-files: true
           name: ${{ matrix.report }}-Validation-Test-Suite-Report
           path: |
-            reports.zip
+            ${{ matrix.zip }}
       - name: Archive generated reports as GitHub Release.
-        if: always() && matrix.checker == 'tlc'
+        if: always()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: 'sha-${{ github.sha }}'
           name: 'TLA+ Validation Test Suite Report (git sha: ${{ github.sha }})'
-          files: reports.zip
+          files: ${{ matrix.zip }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Convert execution report to SARIF
@@ -120,11 +124,11 @@ jobs:
               --sarif-output reports/validation.sarif \
               --summary-output reports/execution-summary.json
       - name: Upload SARIF report
-        if: always() && matrix.checker == 'tlc'
+        if: always()
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: reports/validation.sarif
-          category: tlc-validation
+          category: ${{ matrix.checker }}-validation
       - name: Fail workflow on unexplained deviations
         if: always()
         run: |
