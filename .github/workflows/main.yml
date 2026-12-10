@@ -1,5 +1,6 @@
 name: Validation Test Suite Report Generation
 on:
+  pull_request:
   repository_dispatch:
     types: [tlaplus-dispatch]
   workflow_dispatch:
@@ -28,8 +29,7 @@ jobs:
 
   validate:
     name: validate (${{ matrix.checker }})
-    runs-on: #ubuntu-latest
-      group: ubuntu-latest-beefy
+    runs-on: ubuntu-24.04
 
     strategy:
       fail-fast: false
