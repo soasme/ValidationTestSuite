@@ -186,6 +186,9 @@ def main():
     parser.add_argument("--no-anomalous", dest='no_anomalous',
                         action='store_true', default=False,
                         help="Sandboxing: do not test under anomalous conditions")
+    parser.add_argument("--skip-anomalous", dest='skip_anomalous',
+                        action='append', default=[], choices=[c.value for c in AnomalousCondition],
+                        help="Sandboxing: do not test under this anomalous condition", metavar="CONDITION")
     filters = parser.add_mutually_exclusive_group()
     filters.add_argument("-a", "--filter-any-side", dest="filter_any_side", nargs = '+',
                         help="Sandboxing: any-side filter", metavar="VAL")
@@ -237,7 +240,7 @@ def main():
             symmetry = not args.no_symmetry,
             anomalous = [] if args.no_anomalous else [
                 condition for condition in AnomalousCondition
-                if not (args.manyan_bin and condition == AnomalousCondition.OutOfHandles)])
+                if condition.value not in args.skip_anomalous])
 
     if args.execute:
         execute_tests(

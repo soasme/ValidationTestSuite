@@ -41,7 +41,7 @@ jobs:
             dest: 1.8.0
             zip: reports.zip
           - checker: manyan
-            args: --manyan-bin "$(command -v manyan)"
+            args: --manyan-bin "$(command -v manyan)" --skip-anomalous OutOfHandles
             report: Manyan
             dest: manyan/0.23.0
             zip: manyan-0.23.0-reports.zip
