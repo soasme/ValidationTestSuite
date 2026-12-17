@@ -43,8 +43,8 @@ jobs:
           - checker: manyan
             args: --manyan-bin "$(command -v manyan)" --skip-anomalous OutOfHandles
             report: Manyan
-            dest: manyan/0.27.0
-            zip: manyan-0.27.0-reports.zip
+            dest: manyan/0.29.3
+            zip: manyan-0.29.3-reports.zip
 
     permissions:
       contents: write
@@ -74,7 +74,7 @@ jobs:
       - name: Get Manyan
         if: matrix.checker == 'manyan'
         run: |
-            pip install manyan==0.27.0
+            pip install manyan==0.29.3
             manyan -version
       - name: Configure App armor profile to allow testgen to use bubblewrap ## https://github.com/DevToys-app/DevToys/issues/1198#issuecomment-2985517203
         run: |
